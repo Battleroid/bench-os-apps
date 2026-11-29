@@ -4,7 +4,7 @@ Optional applications for [Bench OS](https://github.com/Battleroid/bench-os), th
 desktop for the M5Stack Tab5. They live here, apart from Bench OS, because their licences differ
 from it: each app's folder says what it is under.
 
-| App | What | Licence |
+| App | What | License |
 |---|---|---|
 | [doom](doom/) | Doom (the doomgeneric engine), full screen or in a window | GPL-2.0 |
 
