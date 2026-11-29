@@ -1,0 +1,20 @@
+# Doom's big zero-initialised tables (render buffers, lists, the BSP stack's friends) go to PSRAM,
+# leaving the Tab5's internal RAM to the OS. (ESP-IDF has no stock scheme for this, so it's
+# declared here, the way its Bluetooth controller does.)
+[sections:doom_bss]
+entries:
+    .bss+
+
+[sections:doom_common]
+entries:
+    COMMON
+
+[scheme:doom_extram_bss]
+entries:
+    doom_bss -> extern_ram
+    doom_common -> extern_ram
+
+[mapping:doom]
+archive: libdoom.a
+entries:
+    * (doom_extram_bss)
