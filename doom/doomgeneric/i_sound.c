@@ -18,7 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#if defined(FEATURE_SOUND) && !defined(__DJGPP__)
+#if defined(FEATURE_SOUND) && !defined(__DJGPP__) && !defined(BENCH_OS)   /* Bench OS: its own module, bench/doom_sound.c */
 #include <SDL_mixer.h>
 #endif
 

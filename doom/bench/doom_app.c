@@ -326,5 +326,8 @@ static void doom_open(const char *arg)
     }
 }
 
-static const app_t DOOM = { "doom", "Doom", "game", doom_open, APP_APPLICATION };
+bool doom_showing(void) { return s_showing && s_state == ST_RUNNING; }   /* doom_sound.c */
+/* for About This Computer: the zone (i_system.c's DEFAULT_RAM, 6 MB) and the frame buffers, once started */
+static size_t doom_mem(void) { return s_state == ST_IDLE ? 0 : (size_t)6 * 1024 * 1024 + (size_t)NBUF * FRAME_BYTES; }
+static const app_t DOOM = { "doom", "Doom", "game", doom_open, APP_APPLICATION, doom_mem };
 void bench_apps_register(void) { app_register(&DOOM); }
