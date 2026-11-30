@@ -12,8 +12,10 @@
 //   Esc the menu, Enter picks, 1-7 choose weapons.
 //   The game needs a WAD in the card's doom folder (Freedoom's freedoom1.wad or freedoom2.wad,
 //   or Doom's own doom1.wad / doom.wad / doom2.wad).
-//   Closing the window pauses the game; it carries on when the window opens again. Doom can't
-//   start twice in one session, so after quitting from its menu it needs a restart to play again.
+//   Closing the window pauses the game; it carries on when the window opens again.
+//   Built two ways: into the firmware (BENCH_OS_APPS_BUILTIN), where quitting puts the engine back
+//   as it booted (doom_reset.c); or as a native app for the card (BENCH_APP_ELF), where quitting, or
+//   closing the window when no game is running, unloads Doom and the next launch loads it fresh.
 //
 // GPL-2.0, like the engine it drives (see ../doomgeneric/LICENSE).
 #include <ctype.h>
@@ -33,6 +35,9 @@
 #include "t5_core/plane.h"
 #include "t5_ui/plane.h"
 #include "t5desk/app.h"
+#ifdef BENCH_APP_ELF
+#include "t5desk/benchapp.h"
+#endif
 #include "t5desk/plat.h"
 #include "t5desk/theme.h"
 #include "t5desk/widgets.h"
@@ -279,6 +284,20 @@ static void on_tick(lv_timer_t *t)
         if (posted) say("");                 /* the first picture is up */
     }
 }
+#ifdef BENCH_APP_ELF
+/* a native app with no game running: everything it holds goes, then Bench OS unloads it */
+const char *doom_self;                       /* its path: who's asking, to bench_app_task and bench_app_exit */
+extern void doom_sound_stop(void);
+static void restart(void);
+static void unload(void)
+{
+    restart();                               /* the engine's task, memory and files */
+    doom_sound_stop();
+    for (int i = 0; i < NBUF; i++) { heap_caps_free(s_buf[i]); s_buf[i] = NULL; }
+    if (s_lock) { vSemaphoreDelete(s_lock); vSemaphoreDelete(s_wake); s_lock = s_wake = NULL; }
+    bench_app_exit(doom_self);
+}
+#endif
 static void closed(wm_win_t *w)
 {
     (void)w;
@@ -288,6 +307,9 @@ static void closed(wm_win_t *w)
     plane_none();
     if (D.tick) lv_timer_delete(D.tick);
     memset(&D, 0, sizeof D);
+#ifdef BENCH_APP_ELF
+    if (s_state != ST_RUNNING) unload();     /* (a game in progress waits for the window to open again) */
+#endif
 }
 static bool find_wad(void)
 {
@@ -356,5 +378,17 @@ static void doom_open(const char *arg)
 bool doom_showing(void) { return s_showing && s_state == ST_RUNNING; }   /* doom_sound.c */
 /* for About This Computer: what the engine holds (its zone and the rest) and the frame buffers */
 static size_t doom_mem(void) { return s_state == ST_IDLE ? 0 : doom_heap_bytes() + (size_t)NBUF * FRAME_BYTES; }
+#ifdef BENCH_APP_ELF
+/* opened from the card (t5desk/benchapp.h): argv[0] is where it's loaded from */
+static char s_self[160];
+__attribute__((visibility("default"))) int bench_app_main(int argc, char **argv)
+{
+    snprintf(s_self, sizeof s_self, "%s", argv[0]);
+    doom_self = s_self;
+    doom_open(argc > 1 ? argv[1] : NULL);
+    return 0;
+}
+#else
 static const app_t DOOM = { "doom", "Doom", "game", doom_open, APP_APPLICATION, doom_mem };
 void bench_apps_register(void) { app_register(&DOOM); }
+#endif

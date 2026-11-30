@@ -8,6 +8,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "t5_audio/audio.h"
+#ifdef BENCH_APP_ELF
+#include "t5desk/benchapp.h"
+extern const char *doom_self;          /* doom_app.c */
+#endif
 
 #include "doomtype.h"
 #include "i_sound.h"
@@ -34,6 +38,7 @@ static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static TaskHandle_t s_task;
 static t5_audio_out_t *s_out;
 static boolean s_prefix;
+static volatile bool s_stop;          /* a native app: the task ends before Doom is unloaded */
 
 /* bound in m_config.c and i_sound.c when FEATURE_SOUND is on; unused here */
 int use_libsamplerate = 0;
@@ -46,7 +51,7 @@ static void mix_task(void *arg)
     static int32_t acc[BLOCK * 2];
     static int16_t out[BLOCK * 2];
     bool paused = false;
-    for (;;) {
+    while (!s_stop) {
         bool show = doom_showing();
         if (!show) {
             if (!paused) { t5_audio_out_pause(s_out, true); paused = true; }
@@ -75,6 +80,10 @@ static void mix_task(void *arg)
         (void)any;                    /* silence is written too: the stream keeps its timing */
         t5_audio_out_write(s_out, out, sizeof out, 200);
     }
+    t5_audio_out_close(s_out);
+    s_out = NULL;
+    s_task = NULL;
+    s_stop = false;
 }
 
 static boolean snd_init(boolean use_sfx_prefix)
@@ -84,7 +93,12 @@ static boolean snd_init(boolean use_sfx_prefix)
     t5_audio_out_cfg_t c = { .rate = RATE, .channels = 2, .buffer_ms = 80 };
     if (t5_audio_out_open_usage(&c, T5_AUDIO_USAGE_MEDIA, &s_out) != T5_OK) { printf("doom: no audio stream\n"); return false; }
     /* core 1, above the game (core 0) and the UI's own priority, so effects don't stutter */
+#ifdef BENCH_APP_ELF
+    s_task = (TaskHandle_t)1;          /* (only "running": the task is Bench OS's, bench_app_task) */
+    if (!bench_app_task(doom_self, mix_task, NULL, 4, 6, 1, false)) { s_task = NULL;
+#else
     if (xTaskCreatePinnedToCore(mix_task, "doom_snd", 4096, NULL, 6, &s_task, 1) != pdPASS) {
+#endif
         t5_audio_out_close(s_out);
         s_out = NULL;
         return false;
@@ -98,6 +112,12 @@ static void snd_shutdown(void)
     taskEXIT_CRITICAL(&s_mux);
 }
 void doom_sound_reset(void) { snd_shutdown(); }   /* doom_app.c: before the engine's memory goes */
+void doom_sound_stop(void)                          /* doom_app.c, a native app quitting: the mixing task ends */
+{
+    snd_shutdown();
+    if (s_task) s_stop = true;
+    for (int i = 0; i < 50 && s_task; i++) vTaskDelay(pdMS_TO_TICKS(10));
+}
 static int snd_lump(sfxinfo_t *sfx)
 {
     char name[9];

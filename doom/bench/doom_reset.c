@@ -11,6 +11,7 @@
 #include <string.h>
 #include "esp_heap_caps.h"
 
+#ifndef BENCH_APP_ELF                  /* built in (linker.lf); a native app is loaded fresh each time instead */
 /* linker.lf */
 /* doom_marks.c: .data runs from the first marker to the end of the last */
 extern volatile uint32_t doom_data_first, doom_data_last;
@@ -18,6 +19,7 @@ extern volatile uint32_t doom_data_first, doom_data_last;
 #define DATA_END ((uint8_t *)(&doom_data_last + 1))
 extern uint8_t _doom_bss_start[], _doom_bss_end[];
 extern uint8_t _doom_common_start[], _doom_common_end[];
+#endif
 
 typedef struct blk { struct blk *next, *prev; size_t n; uint32_t magic; } blk_t;   /* 16 bytes: keeps alignment */
 #define MAGIC 0xD00D1E55u
@@ -99,6 +101,9 @@ size_t doom_heap_bytes(void) { return s_live; }
 /* before the first start: the engine's starting values */
 bool doom_reset_prepare(void)
 {
+#ifdef BENCH_APP_ELF
+    return true;                                        /* loaded fresh: nothing to keep */
+#else
     if (s_data_copy) return true;
     if (DATA_END <= DATA_START) return false;           /* the markers aren't in order: no restart */
     size_t n = (size_t)(DATA_END - DATA_START);
@@ -106,6 +111,7 @@ bool doom_reset_prepare(void)
     if (!s_data_copy) return false;
     memcpy(s_data_copy, DATA_START, n);
     return true;
+#endif
 }
 /* the engine back to how it booted (its task already gone) */
 void doom_reset(void)
@@ -116,7 +122,9 @@ void doom_reset(void)
         untrack(b + 1);
         free(b);
     }
+#ifndef BENCH_APP_ELF
     if (s_data_copy) memcpy(DATA_START, s_data_copy, (size_t)(DATA_END - DATA_START));
     memset(_doom_bss_start, 0, (size_t)(_doom_bss_end - _doom_bss_start));
     memset(_doom_common_start, 0, (size_t)(_doom_common_end - _doom_common_start));
+#endif
 }

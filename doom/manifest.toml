@@ -1,0 +1,8 @@
+# Doom as a native Bench OS app: copy this folder (with doom.elf) to the card's apps folder.
+# The game also needs a WAD in the card's doom folder (Freedoom's freedoom1.wad or freedoom2.wad,
+# or Doom's own doom1.wad / doom.wad / doom2.wad).
+name = "Doom"
+version = "1.0"
+main = "doom.elf"
+sdk = 1
+icon = "game"
