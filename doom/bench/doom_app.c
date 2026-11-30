@@ -160,8 +160,29 @@ static void doom_task(void *arg)
         doomgeneric_Create(5, argv);
         for (;;) doomgeneric_Tick();
     }
-    s_state = ST_OVER;                       /* quit from the menu, or an error: the window says so */
-    vTaskSuspend(NULL);                      /* its memory stays put: Doom can't be started twice */
+    s_state = ST_OVER;                       /* quit from the menu, or an error */
+    vTaskSuspend(NULL);                      /* until it's opened again: restart() deletes this task */
+}
+
+/* Doom again after it quit: the old task goes, the engine's memory and files are given back and its
+ * globals put back as they booted (doom_reset.c). */
+extern bool doom_reset_prepare(void);
+extern void doom_reset(void);
+extern void doom_sound_reset(void);
+extern size_t doom_heap_bytes(void);
+static TaskHandle_t s_task;
+static void restart(void)
+{
+    if (s_task) {
+        for (int i = 0; i < 100 && eTaskGetState(s_task) != eSuspended; i++) vTaskDelay(pdMS_TO_TICKS(10));
+        vTaskDeleteWithCaps(s_task);
+        s_task = NULL;
+    }
+    doom_sound_reset();
+    doom_reset();
+    s_exit_code = 0;
+    s_kh = s_kt = 0;
+    s_state = ST_IDLE;
 }
 
 /* ---- planes: one in the window (2x), or one filling the screen ------------------------------ */
@@ -243,8 +264,12 @@ static void on_tick(lv_timer_t *t)
     if (s_state == ST_OVER) {
         keys(false);
         if (D.full) leave_full();
-        say(s_exit_code ? "Doom stopped with an error (the console has the details).\nRestart Bench OS to play again."
-                        : "Doom has quit.\nRestart Bench OS to play again.");
+        if (!s_exit_code) {                          /* quit from its menu: like any app, its memory and window go */
+            restart();
+            wm_close(D.w);
+            return;
+        }
+        say("Doom stopped with an error (the console has the details).\nClose this window and open Doom again to restart it.");
         return;
     }
     if (s_state == ST_RUNNING && D.msg && !lv_obj_has_flag(D.msg, LV_OBJ_FLAG_HIDDEN)) {
@@ -309,7 +334,9 @@ static void doom_open(const char *arg)
     D.tick = lv_timer_create(on_tick, 50, NULL);
     window_view();
 
+    if (s_state == ST_OVER) restart();
     if (s_state == ST_IDLE) {
+        if (!doom_reset_prepare()) { say("Doom couldn't start (not enough memory)."); return; }
         if (!plat_volume_present("/sd") || !find_wad()) {
             say("Doom needs a WAD in the card's doom folder:\nFreedoom's freedoom1.wad or freedoom2.wad, or Doom's own.");
             return;
@@ -317,7 +344,7 @@ static void doom_open(const char *arg)
         s_showing = true;
         say("Starting Doom...");
         /* PSRAM stack (Doom recurses through its BSP tree); core 0, below the console and sensors */
-        if (xTaskCreatePinnedToCoreWithCaps(doom_task, "doom", 64 * 1024, NULL, 1, NULL, 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        if (xTaskCreatePinnedToCoreWithCaps(doom_task, "doom", 64 * 1024, NULL, 1, &s_task, 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
             say("Doom couldn't start (no memory for its task).");
             return;
         }
@@ -327,7 +354,7 @@ static void doom_open(const char *arg)
 }
 
 bool doom_showing(void) { return s_showing && s_state == ST_RUNNING; }   /* doom_sound.c */
-/* for About This Computer: the zone (i_system.c's DEFAULT_RAM, 6 MB) and the frame buffers, once started */
-static size_t doom_mem(void) { return s_state == ST_IDLE ? 0 : (size_t)6 * 1024 * 1024 + (size_t)NBUF * FRAME_BYTES; }
+/* for About This Computer: what the engine holds (its zone and the rest) and the frame buffers */
+static size_t doom_mem(void) { return s_state == ST_IDLE ? 0 : doom_heap_bytes() + (size_t)NBUF * FRAME_BYTES; }
 static const app_t DOOM = { "doom", "Doom", "game", doom_open, APP_APPLICATION, doom_mem };
 void bench_apps_register(void) { app_register(&DOOM); }

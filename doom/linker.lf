@@ -1,6 +1,9 @@
-# Doom's big zero-initialised tables (render buffers, lists, the BSP stack's friends) go to PSRAM,
-# leaving the Tab5's internal RAM to the OS. (ESP-IDF has no stock scheme for this, so it's
-# declared here, the way its Bluetooth controller does.)
+# Doom's memory, so it can start again without restarting Bench OS (bench/doom_reset.c): the
+# engine's zero-initialized tables (render buffers, lists) go to PSRAM, leaving internal RAM to the
+# OS. Its .bss sits between symbols and its .data between two markers (it's built without small data,
+# so there's no .sdata or .sbss to miss) (sorted by name, see
+# bench/doom_marks.c), so a restart can put back the values it booted with and zero the rest. The Bench OS glue (doom_app, doom_sound, doom_reset) keeps its state.
+# (ESP-IDF has no stock scheme for this, so it's declared here, the way its Bluetooth controller does.)
 [sections:doom_bss]
 entries:
     .bss+
@@ -9,12 +12,29 @@ entries:
 entries:
     COMMON
 
-[scheme:doom_extram_bss]
+[sections:doom_data]
+entries:
+    .data+
+
+[scheme:doom_engine]
 entries:
     doom_bss -> extern_ram
     doom_common -> extern_ram
+    doom_data -> dram0_data
+
+[scheme:doom_glue]
+entries:
+    doom_bss -> extern_ram
+    doom_common -> extern_ram
+    doom_data -> dram0_data
 
 [mapping:doom]
 archive: libdoom.a
 entries:
-    * (doom_extram_bss)
+    * (doom_engine);
+        doom_bss -> extern_ram SURROUND(doom_bss),
+        doom_common -> extern_ram SURROUND(doom_common),
+        doom_data -> dram0_data SORT(name)
+    doom_app (doom_glue)
+    doom_sound (doom_glue)
+    doom_reset (doom_glue)

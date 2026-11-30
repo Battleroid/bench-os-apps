@@ -97,6 +97,7 @@ static void snd_shutdown(void)
     for (int c = 0; c < CHANNELS; c++) s_ch[c].on = false;
     taskEXIT_CRITICAL(&s_mux);
 }
+void doom_sound_reset(void) { snd_shutdown(); }   /* doom_app.c: before the engine's memory goes */
 static int snd_lump(sfxinfo_t *sfx)
 {
     char name[9];

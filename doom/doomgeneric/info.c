@@ -4669,8 +4669,9 @@ state_t *states;
 mobjinfo_t *mobjinfo;
 int doom_tables_init(void)
 {
-    if (!states) states = heap_caps_malloc(sizeof states_init, MALLOC_CAP_SPIRAM);
-    if (!mobjinfo) mobjinfo = heap_caps_malloc(sizeof mobjinfo_init, MALLOC_CAP_SPIRAM);
+    /* tracked (bench/doom_reset.c), so a restart frees them */
+    if (!states) states = doom_malloc_psram(sizeof states_init);
+    if (!mobjinfo) mobjinfo = doom_malloc_psram(sizeof mobjinfo_init);
     if (!states || !mobjinfo) return 0;
     memcpy(states, states_init, sizeof states_init);
     memcpy(mobjinfo, mobjinfo_init, sizeof mobjinfo_init);
