@@ -1,0 +1,6 @@
+# Copy this folder (with hello.elf) to the card's apps folder: it shows up in Applications.
+name = "Hello"
+version = "1.0"
+main = "hello.elf"
+sdk = 1
+icon = "app"
