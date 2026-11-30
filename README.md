@@ -38,7 +38,7 @@ it used to be (then a firmware image you share is covered by the GPL).
 
 ## Writing one
 
-Start from [hello](hello/). The rules (Bench OS's `t5desk/benchapp.h` has them in full):
+Start from [hello](hello/), and read the guide: [Writing native apps](https://github.com/Battleroid/bench-os/blob/master/docs/native-apps.md) in the Bench OS repository. In short:
 
 - **Entry:** `bench_app_main(argc, argv)` runs on the UI task when the app opens. `argv[0]` is the
   app's own path, and `argv[1]` is what to open (or NULL). It makes its windows and returns. Opening
